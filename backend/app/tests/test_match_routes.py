@@ -20,7 +20,14 @@ async def test_demo_match_is_available_and_ball_replay_is_ordered() -> None:
             ]
             assert len(demo_matches) == 1
             assert demo_matches[0]["score"] is not None
-            assert demo_matches[0]["score"]["innings_number"] == 1
+            assert (
+                demo_matches[0]["score"]["innings_number"]
+                == demo_matches[0]["current_innings"]
+            )
+            assert (
+                demo_matches[0]["score"]["cycle_number"]
+                == demo_matches[0]["current_cycle"]
+            )
             assert balls_response.status_code == 200
             balls = balls_response.json()["balls"]
             sequences = [ball["seq"] for ball in balls]

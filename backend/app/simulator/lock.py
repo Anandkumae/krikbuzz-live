@@ -3,7 +3,6 @@ import logging
 import secrets
 from typing import Protocol
 
-from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 logger = logging.getLogger(__name__)
@@ -30,6 +29,17 @@ class SimulatorLockLostError(RuntimeError):
     pass
 
 
+class RedisLockClient(Protocol):
+    async def set(self, name: str, value: str, **kwargs: object) -> object: ...
+
+    async def eval(
+        self,
+        script: str,
+        numkeys: int,
+        *keys_and_args: object,
+    ) -> object: ...
+
+
 class LeaderLock(Protocol):
     async def acquire(self) -> bool: ...
 
@@ -45,7 +55,7 @@ class LeaderLock(Protocol):
 class RedisLeaderLock:
     def __init__(
         self,
-        redis: Redis,
+        redis: RedisLockClient,
         *,
         key: str,
         ttl_seconds: int,

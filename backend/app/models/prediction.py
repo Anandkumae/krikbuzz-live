@@ -2,7 +2,16 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,6 +36,7 @@ class Prediction(Base):
         CheckConstraint("bucket IN ('0-5', '6-10', '11+')", name="valid_bucket"),
         CheckConstraint("over_number > 0", name="positive_over_number"),
         CheckConstraint("points >= 0", name="nonnegative_points"),
+        Index("ix_predictions_match_user", "match_id", "user_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

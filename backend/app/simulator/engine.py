@@ -4,7 +4,6 @@ import random
 import signal
 import time
 from collections.abc import Awaitable, Callable
-from typing import Protocol
 
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -16,6 +15,7 @@ from app.models.innings import Innings
 from app.models.match import Match
 from app.schemas.ball import BallBroadcast
 from app.services.matches import DEMO_MATCH_SLUG, ensure_demo_match, ensure_active_innings
+from app.services.predictions import settle_over
 from app.services.scoring import ball_event, persist_delivery, score_innings
 from app.simulator.delivery_engine import DeliveryOutcome, RandomSource, generate_delivery
 from app.simulator.lock import (
@@ -27,20 +27,6 @@ from app.simulator.lock import (
 from app.simulator.teams import TEAMS
 
 logger = logging.getLogger("krikbuzz.simulator")
-BALL_CHANNEL = "krikbuzz:matches:{match_slug}:balls"
-
-
-class BallPublisher(Protocol):
-    async def publish(self, event: BallBroadcast) -> None: ...
-
-
-class RedisBallPublisher:
-    def __init__(self, redis: Redis, *, match_slug: str = DEMO_MATCH_SLUG) -> None:
-        self.redis = redis
-        self.channel = BALL_CHANNEL.format(match_slug=match_slug)
-
-    async def publish(self, event: BallBroadcast) -> None:
-        await self.redis.publish(self.channel, event.model_dump_json())
 
 
 class Simulator:
@@ -48,13 +34,11 @@ class Simulator:
         self,
         *,
         session_factory: async_sessionmaker[AsyncSession] = AsyncSessionLocal,
-        publisher: BallPublisher | None = None,
         rng: RandomSource | None = None,
         max_overs: int | None = None,
         match_slug: str = DEMO_MATCH_SLUG,
     ) -> None:
         self.session_factory = session_factory
-        self.publisher = publisher
         self.rng = rng or random.Random()
         self.max_overs = (
             settings.simulator_max_overs if max_overs is None else max_overs
@@ -118,6 +102,11 @@ class Simulator:
         if innings_complete:
             innings.status = "completed"
             await session.flush()
+            await settle_over(
+                session,
+                innings=innings,
+                over_number=ball.over_number,
+            )
             score_after = await score_innings(session, innings)
             if innings.innings_number == 1:
                 match.current_innings = 2
@@ -125,6 +114,12 @@ class Simulator:
                 match.current_cycle += 1
                 match.current_innings = 1
             await ensure_active_innings(session, match)
+        elif ball.is_legal and ball.ball_number == 6:
+            await settle_over(
+                session,
+                innings=innings,
+                over_number=ball.over_number,
+            )
 
         event = ball_event(ball, innings)
         return BallBroadcast(**event.model_dump(), score=score_after)
@@ -133,8 +128,6 @@ class Simulator:
         async with self.session_factory() as session:
             async with session.begin():
                 event = await self.step(session)
-        if self.publisher is not None:
-            await self.publisher.publish(event)
         return event
 
     @staticmethod
@@ -204,7 +197,7 @@ async def run_simulator(stop_event: asyncio.Event) -> None:
         key=f"krikbuzz:simulator:{DEMO_MATCH_SLUG}:leader",
         ttl_seconds=settings.simulator_lock_ttl_seconds,
     )
-    simulator = Simulator(publisher=RedisBallPublisher(redis))
+    simulator = Simulator()
     try:
         await redis.ping()
         await simulator.initialize()

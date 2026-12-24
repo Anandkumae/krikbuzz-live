@@ -25,11 +25,61 @@ class Settings(BaseSettings):
     db_pool_timeout_seconds: int = 30
     db_pool_recycle_seconds: int = 1800
     redis_url: str = "redis://localhost:6380/0"
+    simulator_auto_start: bool = True
     simulator_interval_seconds: float = Field(default=2, gt=0, le=3)
     simulator_lock_ttl_seconds: int = Field(default=15, ge=3)
     simulator_max_overs: int = Field(default=20, gt=0)
+    websocket_outbound_queue_size: int = Field(default=256, gt=0)
+    websocket_heartbeat_seconds: float = Field(default=20, gt=0)
+    websocket_catchup_seconds: float = Field(default=0.25, gt=0, le=5)
+    outbox_poll_interval_seconds: float = Field(default=0.1, gt=0, le=5)
+    outbox_lock_ttl_seconds: int = Field(default=15, ge=3)
     jwt_secret: SecretStr = SecretStr("replace-with-at-least-32-random-bytes")
     access_token_expire_minutes: int = Field(default=60, gt=0)
+
+    # AI provider settings (backend-only; never expose secrets to the frontend)
+    ai_provider: str = Field(default="gemini", min_length=1)
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
+    ai_timeout_seconds: float = Field(default=8.0, gt=0, le=60)
+    ai_max_retries: int = Field(default=1, ge=0, le=5)
+    ai_retry_backoff_seconds: float = Field(default=0.2, ge=0, le=10)
+    ai_rate_limit_cooldown_seconds: float = Field(default=60.0, ge=5, le=3600)
+    ai_commentary_concurrency: int = Field(default=1, ge=1, le=32)
+    ai_commentary_poll_seconds: float = Field(default=0.5, gt=0, le=10)
+    ai_commentary_worker_enabled: bool = True
+
+    # Chat rate limiting (5 messages per 10 seconds per fan)
+    chat_rate_limit_max_messages: int = Field(default=5, ge=1)
+    chat_rate_limit_window_seconds: int = Field(default=10, ge=1)
+
+    # Browser CORS and HttpOnly auth cookie settings
+    cors_origins: str = "http://localhost:3000"
+    auth_cookie_name: str = "krikbuzz_access_token"
+    auth_cookie_secure: bool = False
+    auth_cookie_samesite: str = "lax"
+
+    # Optional Web Push (VAPID) credentials for wicket notifications
+    vapid_public_key: str | None = None
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: str = "mailto:admin@krikbuzz.local"
+
+    # Optional CricAPI (CricketData) live feed with strict free-tier quota guardrails
+    cricket_api_key: SecretStr | None = None
+    cricket_api_base_url: str = "https://api.cricapi.com/v1"
+    cricket_api_daily_limit: int = Field(default=80, ge=1, le=100)
+    cricket_api_cache_ttl_seconds: int = Field(default=120, ge=60, le=3600)
+    cricket_api_sync_cooldown_seconds: int = Field(default=60, ge=30, le=3600)
+    cricket_api_timeout_seconds: float = Field(default=10.0, gt=0, le=30)
+    cricket_api_auto_poll: bool = False
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [
+            origin.strip()
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
 
     @field_validator("jwt_secret")
     @classmethod

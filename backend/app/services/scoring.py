@@ -3,6 +3,7 @@ from uuid import UUID
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.ball import Ball
+from app.models.ball_outbox import BallOutbox
 from app.models.innings import Innings
 from app.models.match import Match
 from app.schemas.ball import BallRead
@@ -11,6 +12,8 @@ from app.schemas.scoring import (
     BowlerStatistics,
     InningsScorecard,
 )
+from app.schemas.realtime import RealtimeBallEvent
+from app.services.ai.commentary_service import enqueue_commentary_job
 from app.simulator.delivery_engine import DeliveryOutcome, format_commentary
 
 BOWLER_CREDITED_DISMISSALS = (
@@ -60,6 +63,30 @@ async def persist_delivery(
         commentary=format_commentary(batter, outcome),
     )
     session.add(ball)
+    await session.flush()
+    realtime_event = RealtimeBallEvent(
+        seq=ball.seq,
+        match_id=match.slug or str(match.id),
+        innings=innings.innings_number,
+        over=ball.over_number,
+        ball=ball.ball_number,
+        runs=ball.total_runs,
+        wicket=ball.is_wicket,
+        timestamp=ball.created_at,
+    )
+    session.add(
+        BallOutbox(
+            match_id=match_id,
+            seq=ball.seq,
+            payload=realtime_event.model_dump(mode="json", by_alias=True),
+        )
+    )
+    await enqueue_commentary_job(
+        session,
+        ball=ball,
+        match_identifier=match.slug or str(match.id),
+        innings_number=innings.innings_number,
+    )
     await session.flush()
     return ball
 

@@ -3,13 +3,103 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
-  background: #101820;
-  color: #f5f7fa;
-  font-family: Arial, Helvetica, sans-serif;
+  color-scheme: light;
+  --bg-canvas: 245 246 247;
+  --bg-surface: 255 255 255;
+  --bg-subtle: 238 240 242;
+  --bg-elevated: 255 255 255;
+  --border-default: 221 225 230;
+  --border-strong: 192 198 206;
+  --text-primary: 17 24 39;
+  --text-secondary: 71 80 92;
+  --text-muted: 107 114 128;
+  --accent: 21 128 61;
+  --accent-hover: 22 101 52;
+  --accent-subtle: 236 250 241;
+  --accent-fg: 255 255 255;
+  --live: 220 38 38;
+  --live-subtle: 254 242 242;
+  --warn: 180 83 9;
+  --warn-subtle: 255 251 235;
+  --danger: 185 28 28;
+  --danger-subtle: 254 242 242;
+  --six: 109 40 217;
+  --six-subtle: 245 243 255;
 }
 
-body {
-  margin: 0;
-  min-height: 100vh;
+.dark {
+  color-scheme: dark;
+  --bg-canvas: 12 14 17;
+  --bg-surface: 20 23 28;
+  --bg-subtle: 27 31 38;
+  --bg-elevated: 34 39 47;
+  --border-default: 43 49 59;
+  --border-strong: 61 70 84;
+  --text-primary: 243 244 246;
+  --text-secondary: 161 169 180;
+  --text-muted: 112 121 134;
+  --accent: 34 197 94;
+  --accent-hover: 22 163 74;
+  --accent-subtle: 15 41 26;
+  --accent-fg: 10 14 11;
+  --live: 239 68 68;
+  --live-subtle: 54 18 21;
+  --warn: 251 191 36;
+  --warn-subtle: 46 34 12;
+  --danger: 248 113 113;
+  --danger-subtle: 54 18 21;
+  --six: 167 139 250;
+  --six-subtle: 39 29 61;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: rgb(var(--bg-canvas));
+    color: rgb(var(--text-primary));
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+  }
+}
+
+/* Crisp thin scrollbars matching active theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--border-strong));
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--text-muted));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

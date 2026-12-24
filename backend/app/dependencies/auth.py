@@ -3,10 +3,11 @@ from typing import Literal
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.security import decode_access_token
 from app.dependencies.database import get_db
 from app.models.user import User
@@ -23,14 +24,23 @@ def unauthorized() -> HTTPException:
 
 
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     session: AsyncSession = Depends(get_db),
 ) -> User:
-    if credentials is None or credentials.scheme.lower() != "bearer":
+    token: str | None = None
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        token = credentials.credentials
+    else:
+        cookie_token = request.cookies.get(settings.auth_cookie_name)
+        if cookie_token:
+            token = cookie_token
+
+    if not token:
         raise unauthorized()
 
     try:
-        claims = decode_access_token(credentials.credentials)
+        claims = decode_access_token(token)
         subject = claims.get("sub")
         token_role = claims.get("role")
         if not isinstance(subject, str) or token_role not in ("fan", "admin"):

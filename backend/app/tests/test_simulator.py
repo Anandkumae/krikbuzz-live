@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
 from app.models.ball import Ball
+from app.models.ball_outbox import BallOutbox
 from app.models.innings import Innings
 from app.models.match import Match
 from app.services.scoring import persist_delivery
@@ -22,9 +23,13 @@ from app.simulator.teams import TEAM_A, TEAM_B
 
 class ZeroRunRandom:
     def choices(self, population, weights=None, *, k=1):
+        if weights is not None and len(weights) != len(population):
+            raise ValueError("weights and population must have equal lengths")
         if population == ["normal", "wide", "no_ball", "bye", "leg_bye"]:
-            return ["normal"]
-        return [0]
+            selected = "normal"
+        else:
+            selected = 0
+        return [selected for _ in range(k)]
 
     def random(self) -> float:
         return 1.0
@@ -183,6 +188,11 @@ async def test_concurrent_delivery_writes_allocate_distinct_sequences() -> None:
         async with AsyncSessionLocal() as session:
             async with session.begin():
                 await session.execute(
+                    BallOutbox.__table__.delete().where(
+                        BallOutbox.match_id == match_id
+                    )
+                )
+                await session.execute(
                     Ball.__table__.delete().where(Ball.match_id == match_id)
                 )
                 await session.execute(
@@ -283,6 +293,8 @@ async def test_simulator_loop_continues_and_stops_cleanly() -> None:
             lost_event: asyncio.Event,
         ) -> None:
             await stop_event.wait()
+            if lost_event.is_set():
+                return
 
         async def release(self) -> None:
             return None
