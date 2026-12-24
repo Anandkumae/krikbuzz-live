@@ -11,6 +11,7 @@
 - **AI:** provider-neutral service boundary, initially backed by Gemini. Ball commentary is queued asynchronously after durable ball persistence and cannot block delivery/fan-out. Match questions are answered from stored match data only; refuse unsupported questions rather than inventing facts. Keep provider credentials on the backend.
 - **Authentication and moderation:** fan/admin roles are checked server-side. Passwords use Argon2; protected HTTP endpoints use bearer JWTs. Chat moderation runs before persistence/broadcast, and the specified rate limit is 5 messages per 10 seconds per fan.
 - **Database foundation:** async SQLAlchemy sessions use PostgreSQL via asyncpg, with pool pre-ping and environment-configured pool limits. Alembic manages the initial schema migration; startup checks connectivity with `SELECT 1`. Database constraints enforce unique match delivery sequences, per-over prediction uniqueness, valid roles and prediction buckets, and nonnegative delivery runs.
+- **Demo scoring:** match UUIDs remain database primary keys; stable unique slugs are accepted by the HTTP routes, with the permanent demo slug `demo`. `matches.last_ball_seq` and a row lock allocate sequences transactionally. Innings striker state is persisted for simulator restarts. The simulator runs as `python -m app.simulator.engine`, publishes committed ball events to Redis, and renews a token-owned Redis lease; Uvicorn does not launch simulator workers.
 
 ## Assessment API contract
 
@@ -21,8 +22,8 @@ Base HTTP prefix: `/api`. The assessment requires the following routes. Only exp
 | `GET /api/health` | None | `200` with `{"status":"ok"}`. Implemented as the foundation smoke endpoint; application startup validates PostgreSQL connectivity. |
 | `POST /api/auth/signup` | JSON: `{"email":"...","password":"...","name":"..."}` | `200` with `{"token":"...","user":{"id":"...","email":"...","name":"...","role":"fan"}}`; unknown fields such as `role` are rejected. Duplicate email is `409`. |
 | `POST /api/auth/login` | JSON: `{"email":"...","password":"..."}` | `200` with the same token/user response shape; invalid credentials are `401`. |
-| `GET /api/matches` | None | Match collection. Exact response schema is not specified in the assessment. |
-| `GET /api/matches/{id}/balls?since={seq}` | `since` is the last known sequence | `{"balls":[...]}` containing every ball after `since`, in increasing sequence order. Each ball's full field schema is not specified. |
+| `GET /api/matches` | None | Match collection with string `id` (`demo` for the seeded match), status, current innings/cycle, and a scorecard containing runs, wickets, legal balls, overs, run rate, extras, batter stats, bowler stats, and current-over runs. |
+| `GET /api/matches/{id}/balls?since={seq}` | `since` is the last known sequence | `{"balls":[...]}` containing every ball after `since`, in increasing sequence order, with innings/cycle numbers and a `"type":"ball"` field. |
 | `WS /ws?matchId={id}&since={seq}` | Match ID and last known sequence in query parameters | Each ball is a JSON message with `"type":"ball"` and an increasing integer `"seq"`. Reconnect replay delivers every missed ball in order before live events. |
 | `POST /api/matches/{id}/predictions` | JSON: `{"innings":...,"over":...,"bucket":...}`; bucket is `0-5`, `6-10`, or `11+` | One prediction per fan for a specific innings/over, submitted before that over starts. Locked when the over starts. Score 10 for the correct bucket and 3 for the adjacent bucket, after the over. Response schema is not specified. |
 | `GET /api/matches/{id}/leaderboard` | None | Live prediction leaderboard. Exact response schema is not specified. |

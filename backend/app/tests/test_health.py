@@ -1,11 +1,17 @@
-from fastapi.testclient import TestClient
+import pytest
+from httpx import ASGITransport, AsyncClient
 
 from app.main import app
 
 
-def test_health_returns_exact_contract() -> None:
-    with TestClient(app) as client:
-        response = client.get("/api/health")
+@pytest.mark.asyncio
+async def test_health_returns_exact_contract() -> None:
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/api/health")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}

@@ -24,6 +24,9 @@ class Innings(Base):
         ),
         CheckConstraint("innings_number > 0", name="positive_innings_number"),
         CheckConstraint("cycle_number > 0", name="positive_cycle_number"),
+        CheckConstraint("striker_index >= 0", name="nonnegative_striker_index"),
+        CheckConstraint("non_striker_index >= 0", name="nonnegative_non_striker_index"),
+        CheckConstraint("next_batter_index >= 2", name="valid_next_batter_index"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -35,6 +38,9 @@ class Innings(Base):
     batting_team: Mapped[str] = mapped_column(String(120), nullable=False)
     bowling_team: Mapped[str] = mapped_column(String(120), nullable=False)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending", server_default="pending")
+    striker_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    non_striker_index: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    next_batter_index: Mapped[int] = mapped_column(Integer, nullable=False, default=2, server_default="2")
 
     match: Mapped["Match"] = relationship(back_populates="innings")
     balls: Mapped[list["Ball"]] = relationship(back_populates="innings")

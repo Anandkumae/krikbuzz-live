@@ -1,7 +1,8 @@
 from datetime import datetime
-from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.scoring import InningsScorecard
 
 
 class MatchCreate(BaseModel):
@@ -13,12 +14,14 @@ class MatchCreate(BaseModel):
 
 
 class MatchRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(extra="forbid")
 
-    id: UUID
+    id: str
     name: str
     team_a: str
     team_b: str
     status: str
     current_innings: int | None
+    current_cycle: int
+    score: InningsScorecard | None
     created_at: datetime

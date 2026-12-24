@@ -1,7 +1,10 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.scoring import InningsScorecard
 
 
 class BallCreate(BaseModel):
@@ -33,9 +36,12 @@ class BallCreate(BaseModel):
 class BallRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    type: Literal["ball"] = "ball"
     id: UUID
     match_id: UUID
     innings_id: UUID
+    innings_number: int
+    cycle_number: int
     seq: int
     over_number: int
     ball_number: int
@@ -50,3 +56,7 @@ class BallRead(BaseModel):
     dismissal_type: str | None
     commentary: str | None
     created_at: datetime
+
+
+class BallBroadcast(BallRead):
+    score: InningsScorecard

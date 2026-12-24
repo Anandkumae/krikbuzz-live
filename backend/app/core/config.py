@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     db_max_overflow: int = 10
     db_pool_timeout_seconds: int = 30
     db_pool_recycle_seconds: int = 1800
+    redis_url: str = "redis://localhost:6380/0"
+    simulator_interval_seconds: float = Field(default=2, gt=0, le=3)
+    simulator_lock_ttl_seconds: int = Field(default=15, ge=3)
+    simulator_max_overs: int = Field(default=20, gt=0)
     jwt_secret: SecretStr = SecretStr("replace-with-at-least-32-random-bytes")
     access_token_expire_minutes: int = Field(default=60, gt=0)
 

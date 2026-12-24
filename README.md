@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Foundation for a production-oriented real-time cricket match centre. The backend foundation includes async PostgreSQL connectivity, initial relational models and Alembic migrations, and the exact health endpoint contract. Match operations, auth endpoints, scoring, predictions, chat, realtime, and AI features are not implemented yet.
+Foundation for a production-oriented real-time cricket match centre. The backend now includes async PostgreSQL connectivity, Alembic migrations, signup/login with JWT and role dependencies, and a persistent live demo match with scoring and a separately run simulator. WebSocket fan-out, predictions, chat, AI features, and the frontend match centre remain future work.
 
 The original assessment is retained at [docs/assessment_requirements.md](./docs/assessment_requirements.md). Its required API contracts and constraints are summarized in [docs/architecture.md](./docs/architecture.md).
 
@@ -71,6 +71,14 @@ pytest
 ```
 
 Run these backend commands from `backend/`. Database model tests require PostgreSQL and an up-to-date migration.
+
+Run the simulator in a separate PowerShell window from `backend/`; it is not started in Uvicorn workers:
+
+```powershell
+python -m app.simulator.engine
+```
+
+The API seeds the persistent `demo` match and first innings on startup. Inspect its score and replayable ball history at `http://localhost:8000/api/matches` and `http://localhost:8000/api/matches/demo/balls?since=0`. The demo ID is a unique slug backed by a UUID primary key. The simulator uses Redis to ensure only one process produces deliveries.
 
 ## Install and run the frontend
 
