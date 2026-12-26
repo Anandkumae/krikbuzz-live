@@ -4,7 +4,8 @@ import logging
 import time
 import uuid
 from collections import deque
-from typing import Literal
+from collections.abc import Awaitable
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from redis.asyncio import Redis
@@ -210,15 +211,19 @@ class ChatRateLimiter:
 
         if self.redis is not None:
             try:
-                allowed = await self.redis.eval(
-                    _RATE_LIMIT_LUA,
-                    1,
-                    key,
-                    now,
-                    self.window_seconds,
-                    self.max_messages,
-                    f"{now}:{uuid.uuid4()}",
+                eval_call = cast(
+                    Awaitable[Any],
+                    self.redis.eval(
+                        _RATE_LIMIT_LUA,
+                        1,
+                        key,
+                        str(now),
+                        str(self.window_seconds),
+                        str(self.max_messages),
+                        f"{now}:{uuid.uuid4()}",
+                    ),
                 )
+                allowed = await eval_call
                 return bool(int(allowed))
             except (RedisError, OSError):
                 logger.warning(

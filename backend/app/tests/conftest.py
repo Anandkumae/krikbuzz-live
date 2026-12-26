@@ -15,6 +15,7 @@ def disable_live_ai_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "simulator_auto_start", False)
     monkeypatch.setattr(settings, "cricket_api_key", None)
     monkeypatch.setattr(settings, "cricket_api_auto_poll", False)
+    monkeypatch.setattr(settings, "endpoint_rate_limit_enabled", False)
 
 
 @pytest.fixture

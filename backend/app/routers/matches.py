@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies.auth import get_current_user, require_role
 from app.dependencies.database import get_db
 from app.core.config import settings
+from app.core.rate_limit import SlidingWindowRateLimiter, get_client_ip
 from app.models.ball import Ball
 from app.models.chat_message import ChatMessage
 from app.models.innings import Innings
@@ -296,7 +297,22 @@ async def ask_the_match(
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> AskMatchResponse:
-    del current_user
+    if settings.endpoint_rate_limit_enabled:
+        ask_limiter = getattr(request.app.state, "ask_rate_limiter", None)
+        if ask_limiter is None:
+            ask_limiter = SlidingWindowRateLimiter(
+                getattr(request.app.state, "redis", None),
+                namespace="ask_rate_limiter",
+                max_requests=10,
+                window_seconds=60,
+            )
+            request.app.state.ask_rate_limiter = ask_limiter
+        if not await ask_limiter.allow(str(current_user.id)):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many questions. Please wait a minute before asking again.",
+                headers={"Retry-After": "60"},
+            )
     qa_service = _get_match_qa_service(request)
     try:
         result = await qa_service.ask(
@@ -506,8 +522,25 @@ async def get_vapid_public_key(match_identifier: str) -> VapidPublicKeyResponse:
 async def subscribe_wicket_push(
     match_identifier: str,
     payload: PushSubscriptionCreate,
+    request: Request,
     session: AsyncSession = Depends(get_db),
 ) -> PushSubscriptionRead:
+    if settings.endpoint_rate_limit_enabled:
+        push_limiter = getattr(request.app.state, "push_rate_limiter", None)
+        if push_limiter is None:
+            push_limiter = SlidingWindowRateLimiter(
+                getattr(request.app.state, "redis", None),
+                namespace="push_rate_limiter",
+                max_requests=10,
+                window_seconds=60,
+            )
+            request.app.state.push_rate_limiter = push_limiter
+        if not await push_limiter.allow(get_client_ip(request)):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many subscription requests. Please try again shortly.",
+                headers={"Retry-After": "60"},
+            )
     match = await get_match_by_identifier(session, match_identifier)
     if match is None:
         raise HTTPException(
@@ -593,6 +626,22 @@ async def generate_innings_summaries(
     request: Request,
     session: AsyncSession = Depends(get_db),
 ) -> list[InningsSummaryRead]:
+    if settings.endpoint_rate_limit_enabled:
+        summary_limiter = getattr(request.app.state, "summary_rate_limiter", None)
+        if summary_limiter is None:
+            summary_limiter = SlidingWindowRateLimiter(
+                getattr(request.app.state, "redis", None),
+                namespace="summary_rate_limiter",
+                max_requests=3,
+                window_seconds=60,
+            )
+            request.app.state.summary_rate_limiter = summary_limiter
+        if not await summary_limiter.allow(get_client_ip(request)):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many summary sync requests. Please wait a minute.",
+                headers={"Retry-After": "60"},
+            )
     match = await get_match_by_identifier(session, match_identifier)
     if match is None:
         raise HTTPException(

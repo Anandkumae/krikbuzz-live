@@ -88,6 +88,18 @@ def _priority_rank(match: LiveCricketMatch) -> tuple[int, int, str]:
     return (state_order, priority, match.date_time_gmt or "")
 
 
+def _safe_https_url(raw: object) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        return None
+    return cleaned
+
+
 def parse_cricscore_matches(payload: dict[str, Any]) -> list[LiveCricketMatch]:
     raw_items = payload.get("data")
     if not isinstance(raw_items, list):
@@ -117,8 +129,8 @@ def parse_cricscore_matches(payload: dict[str, Any]) -> list[LiveCricketMatch]:
                 team_2=t2,
                 team_1_score=str(item.get("t1s") or "").strip(),
                 team_2_score=str(item.get("t2s") or "").strip(),
-                team_1_img=str(t1_img) if isinstance(t1_img, str) and t1_img else None,
-                team_2_img=str(t2_img) if isinstance(t2_img, str) and t2_img else None,
+                team_1_img=_safe_https_url(t1_img),
+                team_2_img=_safe_https_url(t2_img),
                 date_time_gmt=(
                     str(item.get("dateTimeGMT"))
                     if item.get("dateTimeGMT")

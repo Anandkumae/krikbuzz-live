@@ -54,9 +54,10 @@ class Settings(BaseSettings):
     ai_commentary_poll_seconds: float = Field(default=0.5, gt=0, le=10)
     ai_commentary_worker_enabled: bool = True
 
-    # Chat rate limiting (5 messages per 10 seconds per fan)
+    # Chat & endpoint rate limiting
     chat_rate_limit_max_messages: int = Field(default=5, ge=1)
     chat_rate_limit_window_seconds: int = Field(default=10, ge=1)
+    endpoint_rate_limit_enabled: bool = True
 
     # Browser CORS and HttpOnly auth cookie settings
     cors_origins: str = "http://localhost:3000"

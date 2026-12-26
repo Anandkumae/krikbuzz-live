@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.models.push_subscription import PushSubscription
+from app.schemas.bonus import validate_push_endpoint_url
 from app.schemas.realtime import RealtimeBallEvent
 
 logger = logging.getLogger(__name__)
@@ -48,11 +49,16 @@ class LoggingNoOpPushTransport:
         auth: str,
         payload: dict[str, object],
     ) -> bool:
-        del p256dh, auth
+        try:
+            safe_endpoint = validate_push_endpoint_url(endpoint)
+        except ValueError:
+            logger.warning("Blocked unsafe push endpoint URL")
+            return False
+
         if not settings.vapid_private_key or not settings.vapid_public_key:
             logger.debug(
                 "Web Push VAPID keys not configured; skipped external push to %s for seq=%s",
-                endpoint[:60],
+                safe_endpoint[:60],
                 payload.get("seq"),
             )
             return False
@@ -67,8 +73,8 @@ class LoggingNoOpPushTransport:
         try:
             webpush(
                 subscription_info={
-                    "endpoint": endpoint,
-                    "keys": {"p256dh": "", "auth": ""},
+                    "endpoint": safe_endpoint,
+                    "keys": {"p256dh": p256dh, "auth": auth},
                 },
                 data=json.dumps(payload),
                 vapid_private_key=settings.vapid_private_key.get_secret_value(),
@@ -77,10 +83,10 @@ class LoggingNoOpPushTransport:
             )
             return True
         except WebPushException:
-            logger.warning("Web Push delivery failed for endpoint %s", endpoint[:60])
+            logger.warning("Web Push delivery failed for endpoint %s", safe_endpoint[:60])
             return False
         except Exception:
-            logger.exception("Unexpected Web Push error for endpoint %s", endpoint[:60])
+            logger.exception("Unexpected Web Push error for endpoint %s", safe_endpoint[:60])
             return False
 
 
