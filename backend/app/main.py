@@ -31,6 +31,7 @@ from app.services.ai.base_provider import (
     AIProviderConfigurationError,
     get_ai_provider,
 )
+from app.services.ai.budget import AIBudgetManager
 from app.services.ai.commentary_service import CommentaryService, CommentaryWorker
 from app.services.ai.innings_summary_service import InningsSummaryService
 from app.services.ai.match_qa_service import MatchQAService
@@ -65,7 +66,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except AIProviderConfigurationError as exc:
         logger.warning("AI provider unavailable at startup: %s", exc)
 
-    commentary_service = CommentaryService(ai_provider)
+    ai_budget = AIBudgetManager(redis)
+    commentary_service = CommentaryService(ai_provider, budget=ai_budget)
     match_qa_service = MatchQAService(
         ai_provider, timeout_seconds=settings.ai_timeout_seconds
     )
@@ -98,6 +100,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.redis = redis
     app.state.connection_manager = manager
     app.state.ai_provider = ai_provider
+    app.state.ai_budget = ai_budget
     app.state.commentary_service = commentary_service
     app.state.match_qa_service = match_qa_service
     app.state.innings_summary_service = innings_summary_service

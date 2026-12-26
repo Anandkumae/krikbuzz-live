@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     ai_max_retries: int = Field(default=1, ge=0, le=5)
     ai_retry_backoff_seconds: float = Field(default=0.2, ge=0, le=10)
     ai_rate_limit_cooldown_seconds: float = Field(default=60.0, ge=5, le=3600)
+    ai_rate_limit_max_cooldown_seconds: float = Field(default=1800.0, ge=60, le=86400)
+    ai_daily_budget: int = Field(default=100, ge=1, le=10000)
+    ai_commentary_daily_budget: int = Field(default=60, ge=0, le=10000)
+    ai_commentary_min_interval_seconds: float = Field(default=15.0, ge=0, le=3600)
+    ai_commentary_only_key_events: bool = True
     ai_commentary_concurrency: int = Field(default=1, ge=1, le=32)
     ai_commentary_poll_seconds: float = Field(default=0.5, gt=0, le=10)
     ai_commentary_worker_enabled: bool = True

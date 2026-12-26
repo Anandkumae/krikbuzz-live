@@ -24,6 +24,7 @@ from app.services.ai.base_provider import (
     AIProviderRateLimitError,
     AIProviderTimeoutError,
 )
+from app.services.ai.budget import AIBudgetManager
 from app.services.ai.prompts import COMMENTARY_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
@@ -180,8 +181,16 @@ def build_commentary_user_prompt(ball_input: BallCommentaryInput) -> str:
     )
 
 
+def is_key_commentary_event(ball_input: BallCommentaryInput) -> bool:
+    """Return True for high-impact deliveries worthy of spending an AI API call."""
+    return (
+        ball_input.is_wicket
+        or ball_input.batter_runs in (4, 6)
+    )
+
+
 class CommentaryService:
-    """Generates short, grounded per-ball commentary with retries and fallback."""
+    """Generates short, grounded per-ball commentary with budget gating, retries, and fallback."""
 
     def __init__(
         self,
@@ -191,6 +200,8 @@ class CommentaryService:
         max_retries: int | None = None,
         retry_backoff_seconds: float | None = None,
         rate_limit_cooldown_seconds: float | None = None,
+        budget: AIBudgetManager | None = None,
+        only_key_events: bool | None = None,
     ) -> None:
         self.provider = provider
         self.timeout_seconds = (
@@ -209,7 +220,14 @@ class CommentaryService:
             if rate_limit_cooldown_seconds is None
             else rate_limit_cooldown_seconds
         )
+        self.budget = budget
+        self.only_key_events = (
+            (settings.ai_commentary_only_key_events if budget is not None else False)
+            if only_key_events is None
+            else only_key_events
+        )
         self._rate_limited_until: float = 0.0
+        self._consecutive_429s: int = 0
 
     async def generate_commentary(
         self,
@@ -225,17 +243,38 @@ class CommentaryService:
                 error="AI provider is not configured",
             )
 
-        # Circuit breaker: skip calling AI while rate-limit cooldown is active
-        now_monotonic = time.monotonic()
-        if now_monotonic < self._rate_limited_until:
-            remaining = int(self._rate_limited_until - now_monotonic)
+        # Selective AI usage: routine dots/singles/twos use fast deterministic commentary
+        if self.only_key_events and not is_key_commentary_event(ball_input):
             return CommentaryResult(
                 commentary=build_fallback_commentary(ball_input),
                 source="fallback",
                 model=None,
                 attempts=1,
-                error=f"Rate-limit cooldown active ({remaining}s remaining)",
+                error=None,
             )
+
+        # Shared quota manager: checks cooldown, daily commentary budget, and RPM pacing
+        if self.budget is not None:
+            allowed, reason = await self.budget.can_call_commentary()
+            if not allowed:
+                return CommentaryResult(
+                    commentary=build_fallback_commentary(ball_input),
+                    source="fallback",
+                    model=None,
+                    attempts=1,
+                    error=reason,
+                )
+        else:
+            now_monotonic = time.monotonic()
+            if now_monotonic < self._rate_limited_until:
+                remaining = int(self._rate_limited_until - now_monotonic)
+                return CommentaryResult(
+                    commentary=build_fallback_commentary(ball_input),
+                    source="fallback",
+                    model=None,
+                    attempts=1,
+                    error=f"Rate-limit cooldown active ({remaining}s remaining)",
+                )
 
         user_prompt = build_commentary_user_prompt(ball_input)
         total_attempts = self.max_retries + 1
@@ -243,6 +282,8 @@ class CommentaryService:
 
         for attempt in range(1, total_attempts + 1):
             try:
+                if self.budget is not None:
+                    await self.budget.mark_call_started("commentary")
                 response = await self.provider.generate_text(
                     system_prompt=COMMENTARY_SYSTEM_PROMPT,
                     user_prompt=user_prompt,
@@ -250,6 +291,11 @@ class CommentaryService:
                     max_output_tokens=100,
                     timeout_seconds=self.timeout_seconds,
                 )
+                if self.budget is not None:
+                    self.budget.record_success()
+                else:
+                    self._consecutive_429s = 0
+                    self._rate_limited_until = 0.0
                 commentary = validate_commentary(response.text, ball_input)
                 return CommentaryResult(
                     commentary=commentary,
@@ -259,14 +305,22 @@ class CommentaryService:
                     error=None,
                 )
             except AIProviderRateLimitError as exc:
-                cooldown = max(
-                    self.rate_limit_cooldown_seconds, exc.retry_after_seconds
-                )
-                self._rate_limited_until = time.monotonic() + cooldown
-                logger.warning(
-                    "Commentary AI rate-limited (429); pausing AI calls for %.0fs and using fallback.",
-                    cooldown,
-                )
+                if self.budget is not None:
+                    self.budget.record_rate_limit(exc.retry_after_seconds)
+                else:
+                    self._consecutive_429s += 1
+                    escalated = min(
+                        settings.ai_rate_limit_max_cooldown_seconds,
+                        self.rate_limit_cooldown_seconds
+                        * (3 ** (self._consecutive_429s - 1)),
+                    )
+                    cooldown = max(escalated, exc.retry_after_seconds)
+                    self._rate_limited_until = time.monotonic() + cooldown
+                    logger.warning(
+                        "Commentary AI rate-limited (429 #%d); pausing AI calls for %.0fs and using fallback.",
+                        self._consecutive_429s,
+                        cooldown,
+                    )
                 return CommentaryResult(
                     commentary=build_fallback_commentary(ball_input),
                     source="fallback",
