@@ -2,7 +2,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.core.database import engine
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.main import app
@@ -75,6 +75,17 @@ def test_samesite_none_always_forces_secure_cookie(monkeypatch: pytest.MonkeyPat
     samesite, secure = _cookie_params()
     assert samesite == "none"
     assert secure is True
+
+
+def test_cors_origin_list_strips_quotes_whitespace_and_slashes() -> None:
+    cfg = Settings(
+        jwt_secret="x" * 32,
+        cors_origins=' "https://krikbuzz-live-ashy-ten.vercel.app/", \'http://localhost:3000/\' , ',
+    )
+    assert cfg.cors_origin_list == [
+        "https://krikbuzz-live-ashy-ten.vercel.app",
+        "http://localhost:3000",
+    ]
 
 
 @pytest.mark.asyncio

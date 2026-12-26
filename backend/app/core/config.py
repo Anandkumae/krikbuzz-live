@@ -81,11 +81,12 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [
-            origin.strip().rstrip("/")
-            for origin in self.cors_origins.split(",")
-            if origin.strip().rstrip("/")
-        ]
+        origins: list[str] = []
+        for raw in self.cors_origins.split(","):
+            cleaned = raw.strip().strip('"').strip("'").rstrip("/")
+            if cleaned:
+                origins.append(cleaned)
+        return origins
 
     @field_validator("jwt_secret")
     @classmethod

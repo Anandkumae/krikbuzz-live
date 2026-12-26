@@ -54,6 +54,7 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    logger.info("Configured CORS origins: %s", settings.cors_origin_list)
     await validate_database_connection()
     async with AsyncSessionLocal() as session:
         async with session.begin():
